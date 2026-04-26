@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Power Scoreboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  
+  /* 分數跳動動畫 */
+  @keyframes pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.4); color: #10B981; }
+    100% { transform: scale(1); }
+  }
+  .animate-pop { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+  
+  /* 扣分震動動畫 */
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); color: #EF4444; }
+    75% { transform: translateX(4px); color: #EF4444; }
+  }
+  .animate-shake { animation: shake 0.3s ease-in-out; }
+</style>
+</head>
+<body class="min-h-screen p-4" style="background: linear-gradient(135deg, #1E293B, #0F172A);">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const PLAYER_COLORS = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#EF4444", "#0EA5E9", "#F43F5E", "#EAB308"];
+
+// 擴充了可愛系與酷炫系的圖示，男女生都能找到喜歡的
+const AVAILABLE_EMOJIS = [
+  // 酷炫/電玩系
+  "🚀", "⚡", "💎", "👾", "🎮", "🦖", "🔥", "🏆", "👻", "🤖", "🐉", "🛹",
+  // 可愛/夢幻系
+  "🦄", "🐱", "🐶", "🐰", "🌸", "🦋", "👑", "🎀", "🍓", "🧁", "✨", "🐬"
+];
+
+function App() {
+  const [players, setPlayers] = useState(() => {
+    const saved = localStorage.getItem("powerScoreboard");
+    if (saved) return JSON.parse(saved);
+    return [];
+  });
+  
+  const [nameInput, setNameInput] = useState("");
+  const [selectedEmoji, setSelectedEmoji] = useState(AVAILABLE_EMOJIS[0]);
+  const [animatingId, setAnimatingId] = useState(null);
+  const [animType, setAnimType] = useState("");
+  
+  // 新增狀態：用來記錄哪位玩家正在「重新選擇」圖案
+  const [editingAvatarId, setEditingAvatarId] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem("powerScoreboard", JSON.stringify(players));
+  }, [players]);
+
+  const addPlayer = () => {
+    const t = nameInput.trim();
+    if (!t || players.length >= 12) return; 
+    const newPlayer = {
+      id: Date.now(),
+      name: t,
+      score: 0,
+      color: PLAYER_COLORS[players.length % PLAYER_COLORS.length],
+      emoji: selectedEmoji
+    };
+    setPlayers([...players, newPlayer]);
+    setNameInput("");
+    // 新增完畢後，隨機跳下一個圖示，增加變化性
+    setSelectedEmoji(AVAILABLE_EMOJIS[Math.floor(Math.random() * AVAILABLE_EMOJIS.length)]);
+  };
+
+  // 更換已存在玩家的圖案
+  const updatePlayerEmoji = (id, newEmoji) => {
+    setPlayers(players.map(p => {
+      if (p.id === id) return { ...p, emoji: newEmoji };
+      return p;
+    }));
+    setEditingAvatarId(null); // 選完後關閉選單
+  };
+
+  const changeScore = (id, points) => {
+    setPlayers(players.map(p => {
+      if (p.id === id) {
+        const newScore = Math.max(0, p.score + points);
+        return { ...p, score: newScore };
+      }
+      return p;
+    }));
+    
+    setAnimatingId(id);
+    setAnimType(points > 0 ? "pop" : "shake");
+    setTimeout(() => {
+      setAnimatingId(null);
+      setAnimType("");
+    }, 400);
+  };
+
+  const removePlayer = (id) => {
+    if(confirm("確定要移除這位玩家嗎？")) {
+      setPlayers(players.filter(p => p.id !== id));
+    }
+  };
+
+  const resetScores = () => {
+    if(confirm("確定要將所有人的分數歸零嗎？")) {
+      setPlayers(players.map(p => ({ ...p, score: 0 })));
+    }
+  };
+
+  const clearAll = () => {
+    if(confirm("警告！這會刪除所有玩家與紀錄，確定要清除嗎？")) {
+      setPlayers([]);
+      localStorage.removeItem("powerScoreboard");
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto flex flex-col items-center pb-10">
+      
+      {/* 標題區 */}
+      <div className="text-center mb-6 mt-4">
+        <h1 className="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-2 tracking-tight">
+          ⚡ POWER SCOREBOARD
+        </h1>
+      </div>
+
+      {/* 新增玩家控制區 */}
+      <div className="bg-slate-800 rounded-xl shadow-xl p-5 w-full max-w-lg mb-8 border border-slate-700">
+        
+        {/* 角色選擇區 */}
+        <div className="mb-4">
+          <p className="text-slate-400 text-xs font-bold mb-2 tracking-wider flex justify-between">
+            <span>CHOOSE YOUR AVATAR (選擇圖示)</span>
+            <span className="text-emerald-400">★ 創好後也可以點擊更換</span>
+          </p>
+          <div className="flex flex-wrap gap-2 justify-start max-h-32 overflow-y-auto p-1 scrollbar-hide">
+            {AVAILABLE_EMOJIS.map(emoji => (
+              <button
+                key={emoji}
+                onClick={() => setSelectedEmoji(emoji)}
+                className={`w-10 h-10 flex items-center justify-center text-2xl rounded-lg transition-all duration-200 ${
+                  selectedEmoji === emoji 
+                    ? 'bg-blue-600 shadow-[0_0_15px_rgba(37,99,235,0.6)] scale-110 border-2 border-blue-300' 
+                    : 'bg-slate-700 hover:bg-slate-600 opacity-60 hover:opacity-100 border-2 border-transparent'
+                }`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 名字輸入區 */}
+        <div className="flex gap-2">
+          <div className="flex-1 relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-2xl z-10 select-none">
+              {selectedEmoji}
+            </span>
+            <input 
+              type="text" 
+              value={nameInput} 
+              onChange={(e) => setNameInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addPlayer()}
+              placeholder="Enter name..." 
+              maxLength={10}
+              className="w-full pl-12 pr-4 py-3 rounded-lg bg-slate-900 outline-none focus:border-blue-500 border border-slate-700 text-lg font-bold text-white placeholder-slate-600 transition-colors" 
+            />
+          </div>
+          <button 
+            onClick={addPlayer} 
+            disabled={!nameInput.trim() || players.length >= 12}
+            className="px-6 py-3 rounded-lg font-black text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
+          >
+            ADD
+          </button>
+        </div>
+      </div>
+
+      {/* 計分卡片列表 */}
+      <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {players.map((p) => (
+          <div key={p.id} className="relative bg-slate-800 rounded-2xl shadow-lg p-4 border-t-4 flex flex-col" style={{ borderColor: p.color }}>
+            
+            <button onClick={() => removePlayer(p.id)} className="absolute top-2 right-3 text-slate-500 hover:text-red-500 text-lg font-bold transition-colors">✕</button>
+
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                
+                {/* 可以點擊更換頭像的按鈕 */}
+                <div className="relative">
+                  <button 
+                    onClick={() => setEditingAvatarId(editingAvatarId === p.id ? null : p.id)}
+                    className="w-12 h-12 rounded-xl flex items-center justify-center text-3xl bg-slate-700 hover:bg-slate-600 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    title="點擊更換圖案"
+                  >
+                    <span className="filter drop-shadow-md">{p.emoji}</span>
+                  </button>
+
+                  {/* 彈出的圖示選擇選單 */}
+                  {editingAvatarId === p.id && (
+                    <div className="absolute top-14 left-0 z-50 bg-slate-900 border-2 border-slate-600 rounded-xl p-3 shadow-2xl w-64">
+                      <div className="text-xs text-slate-400 font-bold mb-2 flex justify-between items-center">
+                        更換圖案...
+                        <button onClick={() => setEditingAvatarId(null)} className="text-red-400 hover:text-red-300 text-sm">✕</button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {AVAILABLE_EMOJIS.map(emoji => (
+                          <button
+                            key={emoji}
+                            onClick={() => updatePlayerEmoji(p.id, emoji)}
+                            className="w-8 h-8 flex items-center justify-center text-xl hover:bg-blue-600 rounded-lg transition-colors bg-slate-800 border border-slate-700"
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <h2 className="text-xl font-black text-white tracking-wide truncate max-w-[100px]">{p.name}</h2>
+              </div>
+              
+              <div className="flex items-baseline text-right">
+                <span 
+                  className={`text-4xl font-black transition-all inline-block text-white ${animatingId === p.id && animType === "pop" ? 'animate-pop' : ''} ${animatingId === p.id && animType === "shake" ? 'animate-shake' : ''}`}
+                >
+                  {p.score}
+                </span>
+              </div>
+            </div>
+
+            {/* 控制區 */}
+            <div className="mt-auto flex flex-col gap-2">
+              <div className="grid grid-cols-3 gap-2">
+                <button 
+                  onClick={() => changeScore(p.id, 1)}
+                  className="py-2 rounded-lg text-base font-black text-white bg-slate-700 hover:bg-slate-600 active:scale-95 transition-all border-b-4 border-slate-900"
+                  style={{ color: p.color }}
+                >+1</button>
+                <button 
+                  onClick={() => changeScore(p.id, 2)}
+                  className="py-2 rounded-lg text-base font-black text-white bg-slate-700 hover:bg-slate-600 active:scale-95 transition-all border-b-4 border-slate-900"
+                  style={{ color: p.color }}
+                >+2</button>
+                <button 
+                  onClick={() => changeScore(p.id, 3)}
+                  className="py-2 rounded-lg text-base font-black text-white bg-slate-700 hover:bg-slate-600 active:scale-95 transition-all border-b-4 border-slate-900"
+                  style={{ color: p.color }}
+                >+3</button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button 
+                  onClick={() => changeScore(p.id, -1)}
+                  className="py-1 rounded-md text-xs font-bold text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-slate-200 transition-colors"
+                >-1</button>
+                <button 
+                  onClick={() => changeScore(p.id, -2)}
+                  className="py-1 rounded-md text-xs font-bold text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-slate-200 transition-colors"
+                >-2</button>
+                <button 
+                  onClick={() => changeScore(p.id, -3)}
+                  className="py-1 rounded-md text-xs font-bold text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-slate-200 transition-colors"
+                >-3</button>
+              </div>
+            </div>
+            
+          </div>
+        ))}
+      </div>
+
+      {/* 底部管理按鈕 */}
+      {players.length > 0 && (
+        <div className="mt-10 flex gap-4">
+          <button onClick={resetScores} className="px-5 py-2 rounded-lg font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition-colors border border-slate-600">
+            🔄 Reset Scores
+          </button>
+          <button onClick={clearAll} className="px-5 py-2 rounded-lg font-bold text-red-400 bg-slate-800 hover:bg-slate-700 hover:text-red-300 transition-colors border border-slate-600">
+            🗑️ Clear All
+          </button>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+ReactDOM.render(<App />, document.getElementById("root"));
+</script>
+</body>
+</html>
